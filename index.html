@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>不吉堂</title>
+<meta name="author" content="Yuma Kondo">
+<meta name="claude:search" content="何度占っても必ず悪い結果が出るジョーク占いWebアプリ。おみくじの筒を上下にスワイプして振り、紙を開く。水晶玉を指でなでて霧を払い、タロットをスワイプでシャッフルして3枚選んでめくる。夜の神社のような暗い背景に朱色の差し色。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@700;800&family=Yuji+Syuku&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* 夜の社。墨の地、朱、和紙。昼夜とも同じ配色 */
+:root{color-scheme:dark;--bg:#120c0b;--bg2:#1d1412;--line:#3a2a25;--ink:#f1e7d6;--dim:#b3a291;--red:#d23a22;--paper:#f3ead8;--sumi:#1d1513;--min:"Shippori Mincho B1","Hiragino Mincho ProN",serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New","Hiragino Sans",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--red);outline-offset:3px}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:20px 0 10px}
+.top{display:flex;align-items:center;gap:14px}
+.stamp{flex:none;width:52px;height:52px;border:3px solid var(--red);color:var(--red);font:800 15px/1.05 var(--min);display:grid;place-items:center;text-align:center;border-radius:6px;transform:rotate(-6deg)}
+h1{font:800 clamp(30px,8vw,46px)/1.05 var(--min);margin:0;letter-spacing:.02em}
+.lead{color:var(--dim);margin:10px 0 0;font-size:15px}
+#snd{margin-left:auto;flex:none;background:none;border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:14px;color:var(--dim);min-height:44px}
+#stats{display:flex;flex-wrap:wrap;gap:6px 18px;margin:14px 0 0;font-size:14px;color:var(--dim)}
+#stats b{color:var(--ink);font:800 18px var(--min);margin-left:4px}
+#stats .z b{color:var(--red)}
+</style>
+<header class="wrap">
+  <div class="top">
+    <div class="stamp" aria-hidden="true">不吉<br>之印</div>
+    <h1>不吉堂</h1>
+    <button id="snd" aria-pressed="true">音：オン</button>
+  </div>
+  <p class="lead">おみくじ・水晶玉・タロットを、自分の手で動かして占う。どれだけ頑張っても、結果は必ず悪い。</p>
+  <p id="stats"><span>挑戦<b id="stTry">0</b>回</span><span class="z">吉が出た回数<b>0</b>回</span><span>吉の出る確率<b>0</b>%</span></p>
+</header>
+
+<style>
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:16px auto 10px}
+.tabs button{background:var(--bg2);border:1px solid var(--line);border-radius:10px;min-height:48px;font:700 16px var(--min);color:var(--dim)}
+.tabs button[aria-selected=true]{background:var(--red);border-color:var(--red);color:#fff}
+#stage{position:relative;isolation:isolate;height:clamp(440px,62vh,620px);border-radius:16px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;
+  background:radial-gradient(ellipse 70% 55% at 50% 42%,#2b1d18 0%,#170f0d 70%);border:1px solid var(--line)}
+.scene{position:absolute;inset:0;display:none}
+.scene.on{display:block}
+.guide{display:flex;align-items:center;gap:12px;margin:12px 0 0}
+#hint{flex:1;font:700 16px/1.4 var(--min);margin:0}
+.meter{flex:none;width:34%;height:8px;border-radius:9px;background:var(--bg2);border:1px solid var(--line);overflow:hidden}
+#bar{display:block;height:100%;width:0;background:var(--red);transition:width .2s}
+#reset{background:none;border:0;color:var(--dim);text-decoration:underline;font-size:14px;min-height:44px;padding:0 4px}
+</style>
+<main class="wrap">
+  <div class="tabs" role="tablist">
+    <button role="tab" data-m="omikuji" aria-selected="true">おみくじ</button>
+    <button role="tab" data-m="crystal" aria-selected="false">水晶玉</button>
+    <button role="tab" data-m="tarot" aria-selected="false">タロット</button>
+  </div>
+
+<style>
+#tube{position:absolute;left:50%;top:50%;width:110px;height:240px;margin:-130px 0 0 -55px;will-change:transform}
+#tube svg{position:relative;z-index:1;display:block;width:100%;height:100%;filter:drop-shadow(0 18px 18px rgba(0,0,0,.55))}
+#stick{position:absolute;z-index:0;left:50%;top:6px;width:12px;height:150px;margin-left:-6px;border-radius:3px;background:linear-gradient(90deg,#d9bf8f,#f2e0b8,#cfb382);transform:translateY(40px);transition:transform .6s cubic-bezier(.2,1.4,.4,1)}
+#stick::before{content:"";position:absolute;inset:0 0 auto 0;height:26px;background:var(--red);border-radius:3px 3px 0 0}
+#paperWrap{position:absolute;left:50%;top:50%;height:min(390px,88%);transform:translate(-50%,-50%);width:44px;overflow:hidden;display:none;box-shadow:0 20px 40px rgba(0,0,0,.5)}
+#paper{position:absolute;left:50%;top:0;bottom:0;width:290px;margin-left:-145px;background:var(--paper) repeating-linear-gradient(90deg,transparent 0 35px,rgba(60,30,10,.09) 35px 36px);color:var(--sumi);
+  writing-mode:vertical-rl;padding:18px 16px;display:flex;align-items:center;gap:10px;font-family:var(--min)}
+#paper .pt{font-size:15px;letter-spacing:.3em;border-left:1px solid rgba(0,0,0,.25);padding-left:8px}
+#paper .pn{font-size:14px;color:#6b5a4a}
+#paper .pg{font:clamp(60px,18vw,92px)/1 "Yuji Syuku",var(--min);color:var(--red);margin:auto 0}
+#paper .pl{font-size:13px;color:#6b5a4a;letter-spacing:.15em}
+</style>
+  <div id="stage">
+    <div class="scene on" id="sc-omikuji">
+      <div id="tube">
+        <div id="stick"></div>
+        <svg viewBox="0 0 110 240" aria-hidden="true">
+          <defs>
+            <linearGradient id="wd" x1="0" x2="1">
+              <stop offset="0" stop-color="#3e1c0b"/><stop offset=".32" stop-color="#7b4019"/><stop offset=".33" stop-color="#a45c27"/>
+              <stop offset=".66" stop-color="#96521f"/><stop offset=".67" stop-color="#5f2f12"/><stop offset="1" stop-color="#341707"/>
+            </linearGradient>
+          </defs>
+          <rect x="6" y="6" width="98" height="230" rx="5" fill="url(#wd)"/>
+          <rect x="6" y="20" width="98" height="14" fill="#b02a17"/>
+          <rect x="6" y="206" width="98" height="14" fill="#b02a17"/>
+          <ellipse cx="55" cy="8" rx="9" ry="4" fill="#120805"/>
+          <g fill="#f6ead2" font-family="Shippori Mincho B1,serif" font-weight="800" font-size="26" text-anchor="middle">
+            <text x="55" y="78">御</text><text x="55" y="118">神</text><text x="55" y="158">籤</text>
+          </g>
+        </svg>
+      </div>
+      <div id="paperWrap"><div id="paper">
+        <span class="pt">御神籤</span><span class="pn" id="pNo">第四十四番</span>
+        <span class="pg" id="pGrade">凶</span><span class="pl">不吉堂 授与</span>
+      </div></div>
+    </div>
+
+    <div class="scene" id="sc-crystal"><canvas id="cv"></canvas></div>
+
+<style>
+#sc-tarot .card{position:absolute;left:0;top:0;width:var(--cw);height:var(--ch);perspective:900px;transition:transform .45s cubic-bezier(.2,.8,.3,1),opacity .4s}
+.card .inner{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .7s cubic-bezier(.3,1.3,.5,1)}
+.card.flip .inner{transform:rotateY(180deg)}
+.card .back,.card .front{position:absolute;inset:0;border-radius:8px;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 6px 14px rgba(0,0,0,.5)}
+.card .back{background:#2a120e repeating-linear-gradient(45deg,transparent 0 7px,rgba(210,58,34,.45) 7px 8px),repeating-linear-gradient(-45deg,transparent 0 7px,rgba(210,58,34,.45) 7px 8px);border:3px solid #f1e7d6}
+.card .front{transform:rotateY(180deg);background:var(--paper);color:var(--sumi);border:3px solid #2a120e;overflow:hidden}
+.face{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:8% 4%;font-family:var(--min)}
+.face .num{font-size:calc(var(--cw)*.14);font-weight:800}
+.face .gl{width:64%;aspect-ratio:1;border-radius:50%;background:#2a120e;color:var(--red);display:grid;place-items:center;font-size:calc(var(--cw)*.36);font-weight:800}
+.face .nm{font-style:normal;font-weight:800;font-size:calc(var(--cw)*.13);white-space:nowrap}
+.card.rev .face{transform:rotate(180deg)}
+.card .rv{display:none;position:absolute;left:0;right:0;top:50%;transform:translateY(-50%) rotate(-14deg);background:var(--red);color:#fff;text-align:center;font:800 calc(var(--cw)*.12)/1.6 var(--min)}
+.card.rev .rv{display:block}
+.slotLb{position:absolute;width:var(--cw);text-align:center;font:700 14px var(--min);color:var(--dim)}
+</style>
+    <div class="scene" id="sc-tarot"></div>
+  </div>
+  <div class="guide">
+    <p id="hint" aria-live="polite">筒を上下にスワイプして、よく振る</p>
+    <div class="meter" aria-hidden="true"><i id="bar"></i></div>
+  </div>
+  <button id="reset">最初からやり直す</button>
+</main>
+
+<style>
+footer{padding:28px 0 40px;color:var(--dim);font-size:13px}
+footer .cr{margin:6px 0 0;color:var(--ink);font-size:14px}
+#sheet{position:fixed;inset:0;z-index:200;background:rgba(8,4,3,.7);display:flex;align-items:flex-end;justify-content:center}
+#sheet[hidden]{display:none}
+.sh{width:100%;max-width:600px;max-height:88vh;overflow:auto;background:var(--paper);color:var(--sumi);border-radius:18px 18px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom));animation:up .45s cubic-bezier(.2,.9,.3,1)}
+@keyframes up{from{transform:translateY(100%)}}
+.sh .k{margin:0;font-size:14px;color:#6b5a4a}
+.sh h2{margin:4px 0 12px;font:800 clamp(34px,10vw,52px)/1.05 var(--min);color:var(--red)}
+.sh h2 small{display:block;font-size:17px;color:var(--sumi);margin-top:6px}
+.sh dl{margin:0;border-top:1px solid rgba(0,0,0,.15)}
+.sh dl div{display:grid;grid-template-columns:5.2em minmax(0,1fr);gap:10px;padding:9px 0;border-bottom:1px solid rgba(0,0,0,.12)}
+.sh dt{font:800 15px var(--min)}
+.sh dd{margin:0}
+.sh .t{margin:14px 0 0;font:700 15px var(--min);background:var(--sumi);color:var(--paper);padding:10px 12px;border-radius:8px}
+.sh .n{margin:10px 0 0;font-size:13px;color:#6b5a4a}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.btns button{flex:1 1 auto;min-height:48px;border-radius:10px;border:2px solid var(--sumi);background:var(--sumi);color:var(--paper);font-weight:700;padding:0 14px}
+.btns .g{background:none;color:var(--sumi)}
+</style>
+<footer class="wrap">娯楽用のジョーク占いです。実際の運勢とは関係ありません（たぶん）。<p class="cr">企画・制作：Yuma Kondo　© 2026 Yuma Kondo</p></footer>
+
+<div id="sheet" hidden>
+  <div class="sh" role="dialog" aria-modal="true" aria-labelledby="shT">
+    <p class="k" id="shK"></p>
+    <h2 id="shT"></h2>
+    <dl id="shB"></dl>
+    <p class="t" id="shTier"></p>
+    <p class="n" id="shN"></p>
+    <div class="btns">
+      <button id="again">もう一度占う</button>
+      <button id="copy" class="g">結果をコピー</button>
+      <button id="close" class="g">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const stage=$('#stage'),hint=$('#hint'),bar=$('#bar');
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+let mode='omikuji',W=0,H=0;
+const S={};
+
+/* ---------- 挑戦回数 ---------- */
+const K='fukitsudo.tries';
+let tries=0;try{tries=+localStorage.getItem(K)||0}catch(e){}
+function stats(){$('#stTry').textContent=tries}
+function commit(){tries++;try{localStorage.setItem(K,tries)}catch(e){}stats();return tries}
+stats();
+function tierMsg(n){const m=['初回でこの結果です。','2回目。結果は変わりませんでした。','3回目。占い道具が気まずそうにしています。','4回目。運命のほうも意地になってきました。','5回目。ここまで来ると一種の才能です。'];
+  return n<=5?m[n-1]:`${n}回目。占うたびに少しずつ悪化する仕様です。`}
+const luckyItem=['湿った靴下','電池の切れたリモコン','昨日で期限が切れたクーポン','片方だけの手袋','開かないジャムの瓶','インクの出ないボールペン','絡まったイヤホン'];
+const luckyColor=['くすんだ灰色','雨の日の水たまり色','冷めたお茶の色','色あせたベージュ','曇り空の白'];
+
+/* ---------- 音 ---------- */
+let ac=null,sound=true,noise=null;
+function aud(){if(!sound)return;try{if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();const b=ac.createBuffer(1,ac.sampleRate,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;noise=b}if(ac.state==='suspended')ac.resume()}catch(e){ac=null}}
+function snd(type){if(!sound||!ac)return;try{
+  const t=ac.currentTime,g=ac.createGain();g.connect(ac.destination);
+  if(type==='clack'||type==='swish'||type==='paper'){
+    const s=ac.createBufferSource();s.buffer=noise;const f=ac.createBiquadFilter();
+    f.type=type==='clack'?'bandpass':'lowpass';
+    f.frequency.setValueAtTime(type==='clack'?rnd(1800,2600):type==='paper'?5000:2400,t);
+    if(type==='swish')f.frequency.exponentialRampToValueAtTime(400,t+.22);
+    const len=type==='clack'?.05:type==='paper'?.12:.25;
+    g.gain.setValueAtTime(type==='clack'?.5:.18,t);g.gain.exponentialRampToValueAtTime(.001,t+len);
+    s.connect(f);f.connect(g);s.start(t,rnd(0,.5),len+.02);
+  }else if(type==='chime'){
+    [880,1318].forEach((fr,i)=>{const o=ac.createOscillator();o.frequency.value=fr;o.connect(g);o.start(t+i*.08);o.stop(t+1.4)});
+    g.gain.setValueAtTime(.08,t);g.gain.exponentialRampToValueAtTime(.001,t+1.3);
+  }else if(type==='doom'){
+    const o=ac.createOscillator();o.type='triangle';o.frequency.setValueAtTime(196,t);o.frequency.exponentialRampToValueAtTime(49,t+1.6);
+    const o2=ac.createOscillator();o2.type='triangle';o2.frequency.setValueAtTime(185,t);o2.frequency.exponentialRampToValueAtTime(46,t+1.6);
+    o.connect(g);o2.connect(g);g.gain.setValueAtTime(.22,t);g.gain.exponentialRampToValueAtTime(.001,t+1.8);
+    o.start(t);o2.start(t);o.stop(t+1.9);o2.stop(t+1.9);
+  }}catch(e){}}
+$('#snd').addEventListener('click',e=>{sound=!sound;e.currentTarget.textContent='音：'+(sound?'オン':'オフ');e.currentTarget.setAttribute('aria-pressed',sound);if(sound)aud()});
+
+function setHint(t,p){hint.textContent=t;if(p!=null)bar.style.width=Math.round(clamp(p,0,1)*100)+'%'}
+
+/* ---------- 結果シート ---------- */
+let lastCopy='';
+function showResult(r){
+  $('#shK').textContent=r.kind;
+  $('#shT').innerHTML='';$('#shT').append(r.title);
+  if(r.sub){const s=document.createElement('small');s.textContent=r.sub;$('#shT').append(s)}
+  $('#shB').innerHTML=r.rows.map(()=>'<div><dt></dt><dd></dd></div>').join('');
+  [...$('#shB').children].forEach((d,i)=>{d.children[0].textContent=r.rows[i][0];d.children[1].textContent=r.rows[i][1]});
+  $('#shTier').textContent=tierMsg(r.n);$('#shN').textContent=r.note;
+  lastCopy=`不吉堂｜${r.kind}\n${r.title}${r.sub?'（'+r.sub+'）':''}\n`+r.rows.map(x=>`${x[0]}：${x[1]}`).join('\n')+`\n${tierMsg(r.n)}\n不吉堂 by Yuma Kondo`;
+  $('#sheet').hidden=false;$('#again').focus();
+}
+function closeSheet(){$('#sheet').hidden=true}
+$('#close').addEventListener('click',closeSheet);
+$('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet()});
+$('#again').addEventListener('click',()=>{closeSheet();resetMode()});
+$('#copy').addEventListener('click',async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText(lastCopy);b.textContent='コピーしました'}catch(err){b.textContent='コピーできませんでした'}setTimeout(()=>b.textContent='結果をコピー',1600)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#sheet').hidden)closeSheet()});
+
+/* ---------- 共通の指の動き ---------- */
+let pd=null;
+function pos(e){const r=stage.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
+stage.addEventListener('pointerdown',e=>{aud();const p=pos(e);pd={sx:p.x,sy:p.y,x:p.x,y:p.y,moved:0,target:e.target};try{stage.setPointerCapture(e.pointerId)}catch(err){}S[mode].down&&S[mode].down(pd)});
+stage.addEventListener('pointermove',e=>{if(!pd)return;const p=pos(e),dx=p.x-pd.x,dy=p.y-pd.y;pd.moved+=Math.hypot(dx,dy);S[mode].move&&S[mode].move(pd,dx,dy,p);pd.x=p.x;pd.y=p.y});
+const up=()=>{if(!pd)return;S[mode].up&&S[mode].up(pd);pd=null};
+stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+
+/* ================= おみくじ ================= */
+const tube=$('#tube'),stick=$('#stick'),pw=$('#paperWrap');
+const O={phase:'shake',sh:0,ox:0,oy:0,dir:0,run:0,open:0,res:null};
+const kan=n=>{const d='〇一二三四五六七八九';const t=Math.floor(n/10),o=n%10;return(t?(t>1?d[t]:'')+'十':'')+(o?d[o]:'')};
+const grades=['凶','凶','大凶','大凶','大大凶','極大凶'];
+const omiItems={
+  '願望':['叶わず。叶いかけて、やはり叶わず。','諦めた頃に、さらに遠のく。','他人の願いが先に叶う。'],
+  '待人':['来ず。来ても別人。','連絡あり。ただし間違い電話。','来る途中で引き返す。'],
+  '失物':['出ず。探すほど他の物も失う。','見つかるが壊れている。','家具の裏にあり、手が届かず。'],
+  '旅行':['雨。帰りも雨。','忘れ物に駅で気づく。','目当ての店、臨時休業。'],
+  '商売':['損。売れた物ほど返品あり。','値上げの知らせだけ届く。'],
+  '学問':['覚えたところは出ず。','山が外れる。二つとも。'],
+  '争事':['負け。勝っても後味悪し。','言い返す言葉は風呂で思いつく。'],
+  '恋愛':['既読のまま季節が変わる。','良き人あり。すでに相手あり。'],
+  '金運':['小銭ばかり増える。','ポイントの期限、昨日まで。'],
+  '転居':['隣室に深夜の模様替え好きあり。','日当たり良好の部屋、目の前にビル建つ。']
+};
+function tubeTf(){tube.style.transform=`translate(${O.ox}px,${O.oy}px) rotate(${O.ox*.35}deg)`}
+function resetO(){
+  Object.assign(O,{phase:'shake',sh:0,ox:0,oy:0,dir:0,run:0,open:0,res:null});
+  tube.style.transition='none';tube.style.opacity=1;tubeTf();stick.style.transform='translateY(40px)';
+  pw.style.display='none';pw.style.width='44px';
+  setHint('筒を上下にスワイプして、よく振る',0);
+}
+const NEED=10;
+S.omikuji={
+  down(){if(O.phase==='shake'||O.phase==='ready')tube.style.transition='none'},
+  move(p,dx,dy){
+    if(O.phase==='shake'||O.phase==='ready'){
+      O.ox=clamp(O.ox+dx*.6,-50,50);O.oy=clamp(O.oy+dy,-80,80);tubeTf();
+      if(Math.abs(dy)>1){const d=Math.sign(dy);if(d!==O.dir){if(O.run>28){snd('clack');if(O.phase==='shake'){O.sh++;setHint(O.sh<NEED?'まだまだ。もっと振る':'',O.sh/NEED)}}O.dir=d;O.run=0}O.run+=Math.abs(dy)}
+      if(O.phase==='shake'&&O.sh>=NEED){O.phase='ready';setHint('よし。筒をさかさまに。下へ勢いよくスワイプ',1)}
+    }else if(O.phase==='paper'){
+      if(Math.abs(dx)>0){O.open=clamp(O.open+Math.abs(dx)/(W*.75),0,1);pw.style.width=(44+O.open*246)+'px';bar.style.width=Math.round(O.open*100)+'%';if(Math.random()<.18)snd('paper')}
+      if(O.open>=.92)openPaper();
+    }
+  },
+  up(p){
+    if(O.phase==='shake'||O.phase==='ready'){
+      const flick=O.phase==='ready'&&p.y-p.sy>70;
+      tube.style.transition='transform .5s cubic-bezier(.3,1.6,.5,1)';O.ox=0;O.oy=0;
+      if(flick)flipTube();else tubeTf();
+    }else if(O.phase==='stick'&&p.moved<14){takeStick()}
+  }
+};
+function flipTube(){
+  O.phase='flip';setHint('……',1);
+  tube.style.transition='transform .8s cubic-bezier(.5,0,.3,1)';tube.style.transform='translate(0,-70px) rotate(180deg)';
+  setTimeout(()=>{snd('clack');setTimeout(()=>snd('clack'),90);stick.style.transform='translateY(-112px)';
+    setTimeout(()=>{O.phase='stick';setHint('棒が一本出てきた。タップして受け取る')},600)},820);
+}
+function takeStick(){
+  O.phase='paper';snd('swish');
+  const n=commit(),no=pick([4,9,13,14,19,24,29,42,44,49,94,99]);
+  const keys=shuf(Object.keys(omiItems)).slice(0,6);
+  O.res={n,no,grade:grades[Math.min(n-1,5)],rows:keys.map(k=>[k,pick(omiItems[k])])};
+  $('#pNo').textContent='第'+kan(no)+'番';$('#pGrade').textContent=O.res.grade;
+  $('#pGrade').style.fontSize=O.res.grade.length>2?'clamp(44px,12vw,64px)':'';
+  tube.style.transition='transform .6s,opacity .6s';tube.style.opacity=.15;
+  pw.style.display='block';pw.style.width='44px';
+  setHint('おみくじの紙を、左右にスワイプして開く',0);
+}
+function openPaper(){
+  O.phase='done';pw.style.transition='width .35s';pw.style.width='290px';setTimeout(()=>pw.style.transition='',400);
+  snd('doom');setHint('……開いてしまった',1);
+  const r=O.res;
+  setTimeout(()=>showResult({kind:`おみくじ　第${kan(r.no)}番`,title:r.grade,n:r.n,
+    rows:[...r.rows,['ラッキーアイテム',pick(luckyItem)]],note:'このおみくじは境内の木に結んでも効きません。'}),1100);
+}
+
+/* ================= 水晶玉 ================= */
+const cv=$('#cv'),cx=cv.getContext('2d');
+const fog=document.createElement('canvas');fog.width=fog.height=256;const fx=fog.getContext('2d',{willReadFrequently:true});
+const fogBase=document.createElement('canvas');fogBase.width=fogBase.height=256;
+const C={clar:0,locked:false,fogA:1,baseA:1,vis:null,cracks:null,lastM:0,lastChime:0,raf:0};
+const ball={x:0,y:0,r:0};let dpr=1;
+const visions=[
+  {g:'雨',t:'傘を持たない日だけ、きっちり雨が降る。'},
+  {g:'鍵',t:'鍵を閉めたか不安になり、三回家に戻る。'},
+  {g:'猫',t:'黒猫が三匹、順番に目の前を横切る。'},
+  {g:'列',t:'あなたが並んだ列だけ、なぜか進まない。'},
+  {g:'傘',t:'買ったばかりの傘を、その日のうちに置き忘れる。'},
+  {g:'電',t:'スマホの充電が、大事な場面で残り1%。'},
+  {g:'靴',t:'おろしたての靴で、ガムを踏む。'},
+  {g:'雲',t:'布団を干した瞬間、雲が集まってくる。'},
+  {g:'遅',t:'急いでいる日に限って、電車が五分遅れる。'}
+];
+const visTitle=['暗い','かなり暗い','どす黒い','真っ黒','真っ黒（ひび入り）','測定不能'];
+function sizeCv(){dpr=Math.min(2,window.devicePixelRatio||1);cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);cv.style.width=W+'px';cv.style.height=H+'px';
+  ball.r=Math.min(W*.36,H*.3);ball.x=W/2;ball.y=H*.42}
+function measure(){const d=fx.getImageData(0,0,256,256).data;let s=0,n=0;for(let y=0;y<256;y+=4)for(let x=0;x<256;x+=4){if((x-128)**2+(y-128)**2<15000){s+=d[(y*256+x)*4+3];n++}}return s/n}
+function makeFog(){
+  const g=fogBase.getContext('2d');g.clearRect(0,0,256,256);g.fillStyle='rgba(190,180,210,.86)';g.fillRect(0,0,256,256);
+  for(let i=0;i<130;i++){const x=rnd(0,256),y=rnd(0,256),r=rnd(18,70),l=Math.random()<.55?'240,232,250':'110,100,140';
+    const gr=g.createRadialGradient(x,y,0,x,y,r);gr.addColorStop(0,`rgba(${l},.38)`);gr.addColorStop(1,`rgba(${l},0)`);g.fillStyle=gr;g.fillRect(x-r,y-r,2*r,2*r)}
+  fx.globalCompositeOperation='copy';fx.drawImage(fogBase,0,0);fx.globalCompositeOperation='source-over';C.baseA=measure()||1;
+}
+function rub(x0,y0,x1,y1){
+  const s=256/(2*ball.r),rr=28*s,d=Math.hypot(x1-x0,y1-y0),n=Math.max(1,Math.ceil(d/12));
+  fx.globalCompositeOperation='destination-out';
+  for(let i=1;i<=n;i++){const px=x0+(x1-x0)*i/n,py=y0+(y1-y0)*i/n;if(Math.hypot(px-ball.x,py-ball.y)>ball.r*1.08)continue;
+    const x=(px-ball.x+ball.r)*s,y=(py-ball.y+ball.r)*s,g=fx.createRadialGradient(x,y,0,x,y,rr);
+    g.addColorStop(0,'rgba(0,0,0,.3)');g.addColorStop(1,'rgba(0,0,0,0)');fx.fillStyle=g;fx.fillRect(x-rr,y-rr,2*rr,2*rr)}
+  fx.globalCompositeOperation='source-over';
+}
+function makeCracks(){const L=[];for(let k=0;k<3;k++){const a=rnd(0,6.28);let x=Math.cos(a)*.98,y=Math.sin(a)*.98;const pts=[[x,y]];const dir=a+Math.PI+rnd(-.5,.5);
+  for(let i=0;i<6;i++){x+=Math.cos(dir+rnd(-.7,.7))*.14;y+=Math.sin(dir+rnd(-.7,.7))*.14;pts.push([x,y])}L.push(pts)}return L}
+function resetC(){
+  Object.assign(C,{clar:0,locked:false,fogA:1,vis:pick(visions),cracks:null});
+  if(W&&H){sizeCv();makeFog()}
+  setHint('水晶玉を指でなでて、霧を払う',0);
+}
+function drawC(t){
+  if(mode!=='crystal'){C.raf=0;return}
+  const c=cx,{x,y,r}=ball;c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);
+  let g=c.createRadialGradient(x,y,r*.6,x,y,r*2.4);g.addColorStop(0,`rgba(${C.locked?'210,58,34':'120,150,230'},.2)`);g.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=g;c.fillRect(0,0,W,H);
+  c.fillStyle='#2b1a11';c.beginPath();c.moveTo(x-r*.8,y+r*1.45);c.lineTo(x+r*.8,y+r*1.45);c.lineTo(x+r*.52,y+r*.9);c.lineTo(x-r*.52,y+r*.9);c.closePath();c.fill();
+  c.fillStyle='#4a2c1a';c.fillRect(x-r*.82,y+r*1.42,r*1.64,r*.08);
+  c.fillStyle='#b02a17';c.beginPath();c.ellipse(x,y+r*.9,r*.66,r*.15,0,0,7);c.fill();
+  c.save();c.beginPath();c.arc(x,y,r,0,7);c.clip();
+  g=c.createRadialGradient(x-r*.3,y-r*.35,r*.1,x,y,r);g.addColorStop(0,'#3a4870');g.addColorStop(1,'#080b16');c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r);
+  c.globalAlpha=C.locked?1:Math.min(1,C.clar*1.15);c.font=`800 ${r*1.05}px "Shippori Mincho B1",serif`;c.textAlign='center';c.textBaseline='middle';
+  c.shadowColor='#ff4020';c.shadowBlur=r*.3;c.fillStyle='#ff6a48';c.fillText(C.vis.g,x+Math.sin(t/900)*r*.05,y+Math.cos(t/1150)*r*.05);c.shadowBlur=0;
+  if(!C.locked){fx.globalAlpha=.005;fx.drawImage(fogBase,0,0);fx.globalAlpha=1}else C.fogA=Math.max(0,C.fogA-.02);
+  c.globalAlpha=C.fogA;c.drawImage(fog,x-r,y-r,2*r,2*r);
+  for(let i=0;i<3;i++){const a=t/(2600+i*700)+i*2.1,sx=x+Math.cos(a)*r*.45,sy=y+Math.sin(a*1.3)*r*.38,sg=c.createRadialGradient(sx,sy,0,sx,sy,r*.6);
+    sg.addColorStop(0,`rgba(235,228,250,${.25*(1-C.clar)*C.fogA})`);sg.addColorStop(1,'rgba(235,228,250,0)');c.fillStyle=sg;c.fillRect(x-r,y-r,2*r,2*r)}
+  c.globalAlpha=1;
+  if(C.cracks){c.strokeStyle='rgba(255,255,255,.75)';c.lineWidth=1.6;C.cracks.forEach(L=>{c.beginPath();L.forEach((p,i)=>i?c.lineTo(x+p[0]*r,y+p[1]*r):c.moveTo(x+p[0]*r,y+p[1]*r));c.stroke()})}
+  c.restore();
+  c.strokeStyle='rgba(200,220,255,.35)';c.lineWidth=2;c.beginPath();c.arc(x,y,r,0,7);c.stroke();
+  g=c.createRadialGradient(x-r*.42,y-r*.45,0,x-r*.42,y-r*.45,r*.42);g.addColorStop(0,'rgba(255,255,255,.5)');g.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=g;c.beginPath();c.arc(x,y,r,0,7);c.fill();
+  if(!C.locked&&t-C.lastM>250){C.lastM=t;C.clar=clamp(1-measure()/C.baseA,0,1);bar.style.width=Math.round(clamp(C.clar/.6,0,1)*100)+'%';
+    if(C.clar>=.6)revealC();else if(C.clar>.25&&hint.textContent.startsWith('水晶'))setHint('何か見えてきた。霧はすぐ戻るので手を止めない')}
+  C.raf=requestAnimationFrame(drawC);
+}
+function revealC(){
+  C.locked=true;C.clar=1;const n=commit();if(n>=3)C.cracks=makeCracks();snd('doom');setHint(n>=3?'水晶玉にひびが入った':'見えてしまった',1);
+  setTimeout(()=>showResult({kind:'水晶玉',title:`「${C.vis.g}」`,sub:'水晶玉の濁り：'+visTitle[Math.min(n-1,5)],n,
+    rows:[['見えた未来',C.vis.t],['ラッキーアイテム',pick(luckyItem)],['ラッキーカラー',pick(luckyColor)]],note:'見えた未来の返品・交換は受け付けておりません。'}),1400);
+}
+S.crystal={
+  move(p,dx,dy,q){if(C.locked)return;rub(q.x-dx,q.y-dy,q.x,q.y);if(performance.now()-C.lastChime>900&&Math.hypot(q.x-ball.x,q.y-ball.y)<ball.r){C.lastChime=performance.now();snd('chime')}}
+};
+
+/* ================= タロット ================= */
+const scT=$('#sc-tarot');
+const deckData=[
+  {n:'XIII',nm:'死神',g:'死',rv:0,m:'終わりの札。今やっていることは、だいたい徒労に終わる。'},
+  {n:'XVI',nm:'塔',g:'塔',rv:0,m:'積み上げたものが一晩で崩れる。保存し忘れに注意。'},
+  {n:'XV',nm:'悪魔',g:'魔',rv:0,m:'誘惑に負ける。夜中のラーメンは確定。'},
+  {n:'XVIII',nm:'月',g:'月',rv:0,m:'誤解と不安。送った冗談が本気にとられる。'},
+  {n:'XII',nm:'吊るされた男',g:'吊',rv:0,m:'身動きがとれない。エレベーターが各階に止まる。'},
+  {n:'X',nm:'運命の輪',g:'輪',rv:1,m:'運気は回る。ただし逆回転。'},
+  {n:'XIX',nm:'太陽',g:'陽',rv:1,m:'晴れの予定が曇る。日焼けだけはする。'},
+  {n:'XVII',nm:'星',g:'星',rv:1,m:'希望が遠のく。流れ星は必ず見逃す。'},
+  {n:'VI',nm:'恋人',g:'恋',rv:1,m:'すれ違い。待ち合わせで二人とも別の出口に立つ。'},
+  {n:'XXI',nm:'世界',g:'界',rv:1,m:'何も完成しない。最後の1ピースが見つからない。'},
+  {n:'XX',nm:'審判',g:'審',rv:1,m:'報われない。その頑張りは誰にも見られていない。'},
+  {n:'0',nm:'愚者',g:'愚',rv:1,m:'無計画が裏目に出る。勢いで買った物を届く前に後悔。'},
+  {n:'I',nm:'魔術師',g:'術',rv:1,m:'準備不足。発表の直前にPCが更新を始める。'},
+  {n:'VIII',nm:'力',g:'力',rv:1,m:'気力切れ。ペットボトルの蓋が開かない。'}
+];
+const posNm=['過去','現在','未来'];
+const verdict=['凶','凶','大凶','大凶','大大凶','極大凶'];
+const T={cards:[],phase:'shuffle',sh:0,acc:0,busy:false,picks:0,flips:0,draw:[]};
+const SH_NEED=5;
+function buildT(){
+  scT.innerHTML=posNm.map(p=>`<div class="slotLb">${p}</div>`).join('')+Array.from({length:22},()=>
+    '<div class="card"><div class="inner"><div class="back"></div><div class="front"><div class="face"><b class="num"></b><span class="gl"></span><em class="nm"></em></div><i class="rv">逆位置</i></div></div></div>').join('');
+  T.cards=[...scT.querySelectorAll('.card')].map(el=>({el,st:'deck',slot:-1,j:{x:rnd(-3,3),y:rnd(-3,3),r:rnd(-4,4)}}));
+}
+function geo(){const cw=Math.min(116,(W-48)/3.3),ch=cw*1.62;return{cw,ch,dx:W/2-cw/2,dy:H*.34-ch/2,sy:H-ch-38}}
+function layT(){
+  const G=geo();scT.style.setProperty('--cw',G.cw+'px');scT.style.setProperty('--ch',G.ch+'px');
+  const fan=T.cards.filter(c=>c.st==='fan'),R=W,am=Math.asin(Math.min(.9,W*.42/R)),s=.55,cyA=H*.1+G.ch*s/2+R;
+  T.cards.forEach((c,i)=>{let x,y,r,sc,o=1,z=i;
+    if(c.st==='deck'||c.st==='gone'){x=G.dx+c.j.x;y=G.dy+c.j.y-i*.5;r=c.j.r;sc=.8;if(c.st==='gone')o=0}
+    else if(c.st==='fan'){const k=fan.indexOf(c),a=fan.length>1?-am+2*am*k/(fan.length-1):0;x=W/2+R*Math.sin(a)-G.cw/2;y=cyA-R*Math.cos(a)-G.ch/2;r=a*57.3;sc=s}
+    else{x=W/2+(c.slot-1)*(G.cw+14)-G.cw/2;y=G.sy;r=0;sc=1;z=100+c.slot}
+    c.el.style.transform=`translate(${x}px,${y}px) rotate(${r}deg) scale(${sc})`;c.el.style.opacity=o;c.el.style.zIndex=z});
+  [...scT.querySelectorAll('.slotLb')].forEach((l,k)=>{l.style.left=(W/2+(k-1)*(G.cw+14)-G.cw/2)+'px';l.style.top=(G.sy+G.ch+8)+'px';l.style.opacity=T.phase==='shuffle'?0:1});
+}
+function resetT(){
+  buildT();Object.assign(T,{phase:'shuffle',sh:0,acc:0,busy:false,picks:0,flips:0,draw:shuf(deckData.slice()).slice(0,3)});
+  if(W)layT();setHint('山札を左右にスワイプして、シャッフル',0);
+}
+function riffle(dir){
+  T.busy=true;const G=geo();snd('swish');
+  T.cards.forEach(c=>{const side=Math.random()<.5?-1:1;c.el.style.transform=`translate(${G.dx+side*W*.2+rnd(-10,10)}px,${G.dy+rnd(-14,14)}px) rotate(${side*10*dir+rnd(-6,6)}deg) scale(.8)`});
+  setTimeout(()=>{shuf(T.cards);T.cards.forEach(c=>c.j={x:rnd(-3,3),y:rnd(-3,3),r:rnd(-4,4)});layT();T.sh++;bar.style.width=Math.round(T.sh/SH_NEED*100)+'%';
+    setTimeout(()=>{T.busy=false;
+      if(T.sh>=SH_NEED&&T.phase==='shuffle'){T.phase='pick';T.cards.forEach(c=>c.st='fan');layT();setHint('気になるカードを3枚タップして選ぶ',0)}
+      else if(T.phase==='shuffle')setHint(T.sh<3?'もっと混ぜる':'あと少し',null)},280)},240);
+}
+function fillFace(c,d){const f=c.el;f.querySelector('.num').textContent=d.n;f.querySelector('.gl').textContent=d.g;f.querySelector('.nm').textContent=d.nm;f.classList.toggle('rev',!!d.rv);c.d=d}
+S.tarot={
+  move(p,dx){if(T.phase!=='shuffle'||T.busy)return;T.acc+=dx;if(Math.abs(T.acc)>55){riffle(Math.sign(T.acc));T.acc=0}},
+  up(p){
+    T.acc=0;if(p.moved>14)return;const el=p.target.closest&&p.target.closest('.card');const c=el&&T.cards.find(k=>k.el===el);if(!c)return;
+    if(T.phase==='pick'&&c.st==='fan'){c.st='slot';c.slot=T.picks;fillFace(c,T.draw[T.picks]);T.picks++;snd('swish');bar.style.width=Math.round(T.picks/3*100)+'%';
+      if(T.picks===3){T.phase='reveal';T.cards.forEach(k=>{if(k.st==='fan')k.st='gone'});setHint('カードをタップして、一枚ずつめくる',0)}
+      else setHint(`あと${3-T.picks}枚`);layT();}
+    else if(T.phase==='reveal'&&c.st==='slot'&&!c.el.classList.contains('flip')){c.el.classList.add('flip');T.flips++;snd(T.flips<3?'swish':'doom');bar.style.width=Math.round(T.flips/3*100)+'%';
+      if(T.flips===3){T.phase='done';setHint('……全部、悪い',1);const n=commit();
+        const cs=T.cards.filter(k=>k.st==='slot').sort((a,b)=>a.slot-b.slot);
+        setTimeout(()=>showResult({kind:'タロット　過去・現在・未来',title:'総合：'+verdict[Math.min(n-1,5)],n,
+          rows:cs.map(k=>[posNm[k.slot],`${k.d.nm}${k.d.rv?'（逆位置）':''}。${k.d.m}`]),note:'引き直しても、別の悪いカードが出るだけです。'}),1300)}}
+  }
+};
+
+/* ---------- 切り替え ---------- */
+function resetMode(){if(mode==='omikuji')resetO();else if(mode==='crystal')resetC();else resetT()}
+function setMode(m){
+  mode=m;document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.m===m));
+  document.querySelectorAll('.scene').forEach(s=>s.classList.toggle('on',s.id==='sc-'+m));
+  resetMode();if(m==='crystal'&&!C.raf)C.raf=requestAnimationFrame(drawC);
+}
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.m)));
+$('#reset').addEventListener('click',resetMode);
+const ro=new ResizeObserver(()=>{const r=stage.getBoundingClientRect();const ch=r.width!==W||r.height!==H;W=r.width;H=r.height;if(!ch)return;
+  if(mode==='crystal'){sizeCv();if(!C.vis)resetC()}if(mode==='tarot')layT()});
+ro.observe(stage);
+resetO();
+}
+</script>
+</body>
+</html>
